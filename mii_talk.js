@@ -5,7 +5,8 @@
 import { messageFormatting, getRequestHeaders, scrollChatToBottom } from '../../../../script.js';
 import { extension_settings } from '../../../extensions.js';
 import { planSpeech, applyEmotion, groupEmotions } from './speech_plan.js';
-import { defaultVoiceFx, voiceFxPresets } from './voice_fx.js';
+import { defaultSliders } from './voice_taste.js';
+import { followTaste } from './taste_model.js';
 
 export const NARRATOR = '*narrator*';
 
@@ -18,12 +19,12 @@ export const miiVoices = {
 
 export const defaultMiiVoice = {
     voiceA: 'bf_isabella', voiceB: 'bf_lily', mix: 0, emotion: 60,
-    ...defaultVoiceFx, ...voiceFxPresets['Cosy Mii'],
+    ...defaultSliders,
 };
 
 export const defaultNarratorVoice = {
     voiceA: 'bm_george', voiceB: 'bf_emma', mix: 0, emotion: 0,
-    ...defaultVoiceFx, ...voiceFxPresets['Velvet'],
+    ...defaultSliders,
 };
 
 /** Little sounds for while a character waits for their next line. Spelled so they are said, not read out as letters. */
@@ -228,6 +229,14 @@ async function detectEmotion(text) {
 
 let linesInProgress = 0;
 
+let taste = null;
+
+/** Steer every voice towards what the listener likes; null leaves the sliders alone. */
+export function setTaste(model) {
+    taste = model;
+    reactions.clear(); // They were made with the old taste
+}
+
 async function render(text, voice) {
     const { samples, sampleRate } = await request({ action: 'speak', text, voice });
     const buffer = audioContext().createBuffer(1, samples.length, sampleRate);
@@ -236,6 +245,7 @@ async function render(text, voice) {
 }
 
 async function makeSound(text, context, voice, onMood = () => { }) {
+    voice = followTaste(voice, taste);
     linesInProgress++;
     try {
         const emotion = voice.emotion > 0 ? await detectEmotion(context) : null;
@@ -270,7 +280,7 @@ export function prepareReactions(name) {
             for (const [mood, lines] of Object.entries(reactionLines)) {
                 while (linesInProgress) await wait(200);
                 if (reactions.get(key) !== sounds) return;
-                const shaped = applyEmotion(voice, { label: mood, score: 1 }, voice.emotion);
+                const shaped = applyEmotion(followTaste(voice, taste), { label: mood, score: 1 }, voice.emotion);
                 (sounds[mood] ??= []).push(await render(lines[take], shaped));
             }
         }
@@ -495,4 +505,12 @@ export async function previewVoice(voice, volume, text) {
     const { buffer, emotion } = await makeSound(text, text, voice);
     play(buffer, volume);
     return emotion;
+}
+
+/** Play exactly these sliders, so a rating is about what was really heard. */
+export async function auditionVoice(voice, volume, text) {
+    stopTalking({ skip: false });
+    audioContext();
+    await loadVoices();
+    play(await render(text, voice), volume);
 }

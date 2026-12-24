@@ -217,14 +217,39 @@
                         </label>
                         <select id="blip_mii_voice_b" aria-label="Second voice"></select>
                     </div>
+                    <small>Voices</small>
+                    <div id="blip_mii_voices"></div>
+                    <small>Characters any voice can play</small>
                     <div id="blip_mii_presets"></div>
                     <div id="blip_mii_sliders"></div>
                     <textarea id="blip_mii_preview_text" class="text_pole textarea_compact" rows="2" aria-label="Preview text">Hello there! It is so nice to meet you.</textarea>
                     <div class="blip-mii-buttons">
                         <div id="blip_mii_preview" class="menu_button">Preview</div>
+                        <div id="blip_mii_surprise" class="menu_button">Surprise me</div>
                         <div id="blip_mii_stop" class="menu_button">Stop talking</div>
                         <small id="blip_mii_mood"></small>
                     </div>
+                    <details id="blip_mii_teach">
+                        <summary>Teach it your taste</summary>
+                        <small>Listen to random voices and say what you think. The sliders learn to stay near what you like.</small>
+                        <div class="blip-mii-buttons">
+                            <div id="blip_mii_teach_next" class="menu_button">Play a voice</div>
+                            <div class="menu_button" data-rating="love">Love it</div>
+                            <div class="menu_button" data-rating="okay">Okay</div>
+                            <div class="menu_button" data-rating="nope">Nope</div>
+                        </div>
+                        <div class="blip-mii-buttons">
+                            <div id="blip_mii_teach_again" class="menu_button">Play again</div>
+                            <div id="blip_mii_teach_keep" class="menu_button">Use this voice</div>
+                            <div id="blip_mii_teach_undo" class="menu_button">Undo last rating</div>
+                            <div id="blip_mii_teach_copy" class="menu_button">Copy my ratings</div>
+                        </div>
+                        <label class="checkbox_label" for="blip_mii_teach_follow">
+                            <input type="checkbox" id="blip_mii_teach_follow">
+                            <small>Steer the sliders towards my taste</small>
+                        </label>
+                        <small id="blip_mii_teach_status" role="status"></small>
+                    </details>
                     <label class="checkbox_label" for="blip_mii_reactions">
                         <input type="checkbox" id="blip_mii_reactions">
                         <small>Giggle, sigh or grumble while waiting for the next line</small>

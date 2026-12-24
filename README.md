@@ -5,6 +5,8 @@ Documentation: https://docs.sillytavern.app/extras/extensions/blip/#blip
 # Mii voices
 Characters can talk instead of beeping. The message types itself out exactly as fast as it is spoken.
 - Pick **Mii voice (talks)** as a character's *Blip sound origin*, mix two voices and shape them with the sliders.
+- The sliders are opinionated: the middle is always a hand-tuned voice, and moving one adjusts others behind the scenes to keep the result pleasant.
+- **Teach it your taste** plays random voices for you to rate, and learns to steer the sliders towards what you like. Ratings stay in your SillyTavern settings.
 - `"Quoted"` text is spoken by the character or persona, `*asterisk*` text by the **Narrator**, who has their own entry in the character list. Without any quotes in a message, unmarked text is the character talking.
 - Moods come from SillyTavern's built-in classifier and nudge the voice. *Emotion strength* sets how much.
 - While the next line is being made, the character may giggle, sigh or grumble to match the mood.

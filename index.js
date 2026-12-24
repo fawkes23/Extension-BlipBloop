@@ -12,10 +12,11 @@ export { MODULE_NAME };
 
 import { pitchShiftFile } from './pitch_shift.js';
 import {
-    NARRATOR, defaultMiiVoice, defaultNarratorVoice, loadVoices, miiVoices, newReply, prepareReactions, previewVoice,
+    NARRATOR, defaultMiiVoice, defaultNarratorVoice, loadVoices, miiVoices, newReply, prepareReactions, auditionVoice, setTaste, previewVoice,
     setStatusListener, stopTalking, talk,
 } from './mii_talk.js';
-import { defaultVoiceFx, voiceFxPresets } from './voice_fx.js';
+import { RATINGS, suggestVoice, trainTaste } from './taste_model.js';
+import { characterPresets, defaultSliders, voicePresets } from './voice_taste.js';
 
 // Works whatever the extension's folder is called
 const extensionFolderPath = new URL('.', import.meta.url).pathname.replace(/\/$/, '');
@@ -637,6 +638,74 @@ async function onMiiPreviewClick() {
     }
 }
 
+/** Learning which voices the user likes, from quick ratings of random ones. */
+function setupMiiTaste() {
+    const settings = extension_settings.blip;
+    settings.miiRatings ??= [];
+    let model = null;
+    let heard = null;
+    let busy = false;
+
+    const learn = () => {
+        model = trainTaste(settings.miiRatings);
+        setTaste(settings.miiFollowTaste === false ? null : model);
+        const count = settings.miiRatings.length;
+        $('#blip_mii_teach_status').text(count < 20 ? `${count} rated. It gets useful from about 20.` : `${count} rated. More ratings keep improving it.`);
+    };
+    const audition = async () => {
+        busy = true;
+        try {
+            const volume = settings.audioVolume / 100 * $('#blip_audio_volume_multiplier').val() / 100;
+            await auditionVoice(heard, volume, String($('#blip_mii_preview_text').val()).trim() || 'Hello there!');
+        } catch (error) {
+            heard = null;
+            toastr.error(error.message, DEBUG_PREFIX + ' could not play the voice');
+        } finally {
+            busy = false;
+        }
+    };
+    const next = () => {
+        const speakers = Object.values(voicePresets);
+        heard = { ...defaultMiiVoice, ...speakers[Math.floor(Math.random() * speakers.length)], ...suggestVoice(model) };
+        return audition();
+    };
+
+    $('#blip_mii_teach_next').on('click', () => { if (!busy) next(); });
+    $('#blip_mii_teach_again').on('click', () => { if (!busy && heard) audition(); });
+    $('#blip_mii_teach [data-rating]').on('click', function () {
+        if (busy) return;
+        if (!heard) return void toastr.info('Play a voice first.', DEBUG_PREFIX);
+        settings.miiRatings.push({ voice: heard, rating: RATINGS[$(this).data('rating')] });
+        saveSettingsDebounced();
+        learn();
+        next();
+    });
+    $('#blip_mii_teach_undo').on('click', () => {
+        settings.miiRatings.pop();
+        saveSettingsDebounced();
+        learn();
+    });
+    $('#blip_mii_teach_keep').on('click', () => {
+        if (!heard) return;
+        showMiiVoice({ ...heard, emotion: readMiiVoice().emotion });
+        onMiiVoiceChange();
+    });
+    $('#blip_mii_teach_copy').on('click', async () => {
+        try {
+            await navigator.clipboard.writeText(JSON.stringify(settings.miiRatings));
+            toastr.success('Ratings copied.', DEBUG_PREFIX);
+        } catch {
+            toastr.error('The browser did not allow copying.', DEBUG_PREFIX);
+        }
+    });
+    $('#blip_mii_teach_follow').prop('checked', settings.miiFollowTaste ?? true).on('change', function () {
+        settings.miiFollowTaste = $(this).is(':checked');
+        saveSettingsDebounced();
+        learn();
+    });
+    learn();
+}
+
 function setupMiiVoice() {
     for (const [id, label] of Object.entries(miiVoices))
         $('#blip_mii_voice_a, #blip_mii_voice_b').append($('<option>').val(id).text(label));
@@ -650,13 +719,31 @@ function setupMiiVoice() {
             </label>`);
     }
 
-    for (const [name, preset] of Object.entries(voiceFxPresets)) {
-        $('<div class="menu_button">').text(name).appendTo('#blip_mii_presets').on('click', () => {
-            showMiiVoice({ ...readMiiVoice(), ...defaultVoiceFx, ...preset });
-            onMiiVoiceChange();
-            onMiiPreviewClick();
+    const add_presets = (container, presets) => {
+        for (const [name, preset] of Object.entries(presets)) {
+            $('<div class="menu_button">').text(name).appendTo(container).on('click', () => {
+                showMiiVoice({ ...readMiiVoice(), ...defaultSliders, ...preset });
+                onMiiVoiceChange();
+                onMiiPreviewClick();
+            });
+        }
+    };
+    add_presets('#blip_mii_voices', voicePresets);
+    add_presets('#blip_mii_presets', characterPresets);
+    $('#blip_mii_surprise').on('click', () => {
+        const pick = list => list[Math.floor(Math.random() * list.length)];
+        const around = reach => Math.round(50 + (Math.random() * 2 - 1) * reach);
+        const british = Object.keys(miiVoices).filter(id => id.startsWith('b'));
+        showMiiVoice({
+            ...readMiiVoice(), voiceA: pick(british), voiceB: pick(british), mix: around(50),
+            pitch: around(45), size: around(45), speed: around(35), melody: around(40), warmth: around(35),
+            bounce: Math.round(Math.random() * 70),
+            breath: Math.random() < 0.3 ? Math.round(Math.random() * 60) : 0,
+            robot: Math.random() < 0.15 ? Math.round(Math.random() * 60) : 0,
         });
-    }
+        onMiiVoiceChange();
+        onMiiPreviewClick();
+    });
 
     showMiiVoice(defaultMiiVoice);
     $('#blip_mii_settings').on('input', 'input[type="range"]', event => {
@@ -675,6 +762,7 @@ function setupMiiVoice() {
         saveSettingsDebounced();
     });
     setStatusListener(text => $('#blip_mii_status').text(text));
+    setupMiiTaste();
 
     // Get the voices ready in advance for people who use them
     if (extension_settings.blip.enabled && Object.values(extension_settings.blip.voiceMap).some(x => x.audioOrigin == 'mii'))

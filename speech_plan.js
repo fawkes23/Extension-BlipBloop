@@ -107,21 +107,21 @@ export function planSpeech(message, { partial = false } = {}) {
     return chunks;
 }
 
-/** How far each feeling moves the voice_fx.js sliders at full strength. */
+/** How far each feeling moves the sliders at full strength; voice_taste.js keeps the result pleasant. */
 export const emotionShifts = {
     neutral: {},
-    joy: { pitch: 9, speed: 7, melody: 16, bounce: 18, warmth: 4 },
-    love: { pitch: 2, speed: -8, melody: 6, warmth: 18, breath: 14 },
-    sadness: { pitch: -8, speed: -14, melody: -18, bounce: -20, warmth: 8, breath: 10 },
-    anger: { pitch: -5, speed: 9, melody: 20, bounce: -20, warmth: -20 },
-    fear: { pitch: 12, speed: 14, melody: 8, warmth: -6, breath: 20 },
-    surprise: { pitch: 14, speed: 6, melody: 24, bounce: 8 },
-    disgust: { pitch: -7, speed: -7, melody: 10, bounce: -12, warmth: -12 },
+    joy: { pitch: 13, speed: 10, melody: 22, bounce: 25, warmth: 6 },
+    love: { pitch: 3, speed: -11, melody: 8, warmth: 25, breath: 20 },
+    sadness: { pitch: -11, speed: -20, melody: -25, bounce: -28, warmth: 11, breath: 14 },
+    anger: { pitch: -7, speed: 13, melody: 28, bounce: -28, warmth: -28 },
+    fear: { pitch: 17, speed: 20, melody: 11, warmth: -8, breath: 28 },
+    surprise: { pitch: 20, speed: 8, melody: 34, bounce: 11 },
+    disgust: { pitch: -10, speed: -10, melody: 14, bounce: -17, warmth: -17 },
 };
 
 /**
  * Colour a voice with a detected feeling. The character's own sliders stay the starting point.
- * @param {object} voice voice_fx.js settings
+ * @param {object} voice sliders, see voice_taste.js
  * @param {{label: string, score: number}} emotion classifier result
  * @param {number} strength 0-100, set by the user
  */

@@ -1,5 +1,6 @@
 // Runs the Kokoro voice bundled with SillyTavern off the main thread, so the chat never freezes.
 import { applyVoiceFx } from './voice_fx.js';
+import { tasteVoice } from './voice_taste.js';
 import { boostKokoro } from './kokoro_boost.js';
 
 const SAMPLE_RATE = 24000;
@@ -11,6 +12,7 @@ const RUSH = 1.3;
 
 let tts = null;
 let runModel = null;
+let british = true;
 let queue = Promise.resolve();
 
 /** Download the small model, or reuse the copy SillyTavern's own Kokoro voice may have saved. */
@@ -82,12 +84,27 @@ async function load({ device, dtype }) {
         },
     });
     finish();
+    const tokenizer = tts.tokenizer;
+    tts.tokenizer = (phonemes, options) => tokenizer(naturalSounds(phonemes, british), options);
     runModel = tts.model;
+}
+
+/**
+ * Kokoro learned gliding vowels and "ch"/"j" as single symbols, but receives them spelled out in two.
+ * Using the symbols it knows makes words come out rounder and more natural.
+ */
+function naturalSounds(phonemes, british) {
+    const pairs = [
+        ['eɪ', 'A'], ['aɪ', 'I'], ['ɔɪ', 'Y'], ['aʊ', 'W'], ['əʊ', 'Q'], ['oʊ', british ? 'Q' : 'O'],
+        ['dʒ', 'ʤ'], ['tʃ', 'ʧ'], ['ɐ', 'ə'], ...(british ? [['iə', 'ɪə']] : []),
+    ];
+    return pairs.reduce((text, [from, to]) => text.replaceAll(from, to), phonemes);
 }
 
 /** Let Kokoro prepare its inputs for a voice without generating any sound. */
 async function prepareInputs(text, voice) {
     let captured;
+    british = voice.startsWith('b');
     tts.model = async inputs => {
         captured = inputs;
         return { waveform: { data: new Float32Array(1) } };
@@ -106,7 +123,7 @@ async function speak({ text, voice }) {
         for (let i = 0; i < style.length; i++) style[i] += (other.style.data[i] - style[i]) * amount;
     }
     const { waveform } = await runModel(inputs);
-    return trimSilence(applyVoiceFx(waveform.data, SAMPLE_RATE, voice, RUSH));
+    return trimSilence(applyVoiceFx(waveform.data, SAMPLE_RATE, tasteVoice(voice), RUSH));
 }
 
 /** Kokoro pads each line with silence, which would leave the typing hanging. */

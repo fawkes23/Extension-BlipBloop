@@ -103,6 +103,7 @@
     width: 100%;
 }
 
+#blip_mii_voices,
 #blip_mii_presets,
 .blip-mii-buttons {
     display: flex;
@@ -112,6 +113,7 @@
     margin: 10px 0;
 }
 
+#blip_mii_voices .menu_button,
 #blip_mii_presets .menu_button,
 .blip-mii-buttons .menu_button {
     width: auto;
