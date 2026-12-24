@@ -7,25 +7,35 @@ import ESpeakNg from './vendor/espeak-ng/espeak-ng.js';
 
 const VARIANT_PATH = '/usr/local/share/espeak-ng-data/voices/!v/mii';
 
-/** All sliders are 0-100 with 50 as the neutral middle. */
+// 'gmw/en' is British English; the plain 'en-gb' name makes eSpeak ignore our custom voice
+export const miiAccents = {
+    'gmw/en': 'British',
+    'en-gb-x-rp': 'British (posh)',
+    'en-gb-scotland': 'Scottish',
+    'en-us': 'American',
+};
+
+/** All sliders are 0-100. */
 export const defaultMiiVoice = {
-    language: 'en-us',
-    pitch: 50, // Low to high voice
-    speed: 50, // Slow to fast
-    depth: 50, // Small, thin body to large, deep body
-    tone: 50, // Muffled to bright
-    melody: 20, // Monotone to expressive
-    robot: 35, // Clean to metallic
+    language: 'gmw/en',
+    pitch: 66, // Low to high voice
+    speed: 46, // Slow to fast
+    depth: 30, // Small, thin body to large, deep body
+    tone: 40, // Soft to bright
+    melody: 55, // Monotone to expressive
+    bounce: 45, // Even to sing-song, word by word
+    robot: 0, // Clean to metallic
 };
 
 export const miiVoicePresets = {
-    'Neutral': {},
-    'Child': { pitch: 82, speed: 56, depth: 18, tone: 62, melody: 35 },
-    'Young woman': { pitch: 66, speed: 54, depth: 36, tone: 56, melody: 25 },
-    'Young man': { pitch: 36, speed: 52, depth: 62, melody: 15 },
-    'Grumpy elder': { pitch: 22, speed: 30, depth: 76, tone: 36, melody: 10, robot: 45 },
-    'Deadpan robot': { pitch: 45, speed: 46, melody: 0, robot: 85 },
-    'Squeaky gremlin': { pitch: 97, speed: 74, depth: 4, tone: 72, melody: 50 },
+    'Sweet': {},
+    'Tiny': { pitch: 86, speed: 50, depth: 8, tone: 44, melody: 65, bounce: 60 },
+    'Bubbly': { pitch: 76, speed: 60, depth: 22, tone: 50, melody: 80, bounce: 80 },
+    'Sleepy': { pitch: 56, speed: 22, depth: 36, tone: 22, melody: 35, bounce: 25 },
+    'Gentle giant': { pitch: 34, speed: 34, depth: 66, tone: 30, melody: 50, bounce: 45 },
+    'Cheeky lad': { pitch: 48, speed: 58, depth: 44, tone: 46, melody: 65, bounce: 65 },
+    'Granny': { pitch: 60, speed: 28, depth: 46, tone: 34, melody: 70, bounce: 55 },
+    'Toy robot': { pitch: 70, speed: 46, depth: 24, tone: 50, melody: 15, bounce: 50, robot: 40 },
 };
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -43,15 +53,33 @@ export function resolveMiiVoice(settings = {}) {
         frequency: curve(voice.pitch, 85, 190, 420),
         wordsPerMinute: Math.round(curve(voice.speed, 100, 170, 300)),
         formantScale: curve(voice.depth, 1.32, 1.08, 0.84),
-        cutoff: curve(voice.tone, 2600, 5000, 9000),
+        cutoff: curve(voice.tone, 1900, 3800, 8000),
         melody: clamp(voice.melody, 0, 100) / 100,
+        bounce: clamp(voice.bounce, 0, 100) / 100,
         robot: clamp(voice.robot, 0, 100) / 100,
     };
 }
 
-/** eSpeak voice variant: steady pitch, no natural wobble, scaled vocal tract. */
+const escapeXml = text => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Lift and drop neighbouring words so speech skips along instead of droning. */
+function addBounce(text, bounce) {
+    if (!bounce) return escapeXml(text);
+    const pattern = [1, -0.5, 0.45, -0.8];
+    let index = 0;
+    const words = text.split(/(\s+)/).map(part => {
+        if (!/[\p{L}\p{N}]/u.test(part)) return escapeXml(part);
+        const shift = Math.round(pattern[index++ % pattern.length] * bounce * 40);
+        return `<prosody pitch="${shift < 0 ? '' : '+'}${shift}%">${escapeXml(part)}</prosody>`;
+    });
+    return words.join('');
+}
+
+/** eSpeak voice variant: no natural wobble, scaled vocal tract. */
 function buildVariant({ frequency, formantScale, melody }) {
-    const top = frequency * (1 + melody * 0.6);
+    // Speech averages well above the base pitch, so lower it to keep the slider honest
+    const base = frequency / (1.05 + melody * 0.65);
+    const top = base * (1 + melody * 0.9);
     const formants = [];
     for (let i = 0; i <= 8; i++) {
         formants.push(`formant ${i} ${Math.round(formantScale * 100)} 100 100`);
@@ -59,7 +87,7 @@ function buildVariant({ frequency, formantScale, melody }) {
     return [
         'language variant',
         'name mii',
-        `pitch ${Math.round(frequency)} ${Math.round(top)}`,
+        `pitch ${Math.round(base)} ${Math.round(top)}`,
         'flutter 0',
         'roughness 0',
         ...formants,
@@ -105,6 +133,8 @@ function biquad(samples, sampleRate, type, frequency, q, gainDb = 0) {
         b1 = 1 - cos; b0 = b2 = b1 / 2;
     } else if (type === 'highpass') {
         b1 = -(1 + cos); b0 = b2 = -b1 / 2;
+    } else if (type === 'allpass') {
+        b0 = a2; b1 = -2 * cos; b2 = a0;
     } else { // peaking
         b0 = 1 + alpha * gain; b1 = -2 * cos; b2 = 1 - alpha * gain;
         a0 = 1 + alpha / gain; a2 = 1 - alpha / gain;
@@ -122,8 +152,13 @@ function biquad(samples, sampleRate, type, frequency, q, gainDb = 0) {
 }
 
 export function applyMiiEffect(samples, sampleRate, { cutoff, robot }) {
-    let output = biquad(samples, sampleRate, 'highpass', 170, 0.7);
-    output = biquad(output, sampleRate, 'peaking', 1100, 1.1, 4);
+    let output = biquad(samples, sampleRate, 'highpass', 120, 0.7);
+
+    // Smear each sharp vocal pulse in time: same tone, far less buzz
+    for (const frequency of [350, 700, 1300, 2100, 3000, 4200]) {
+        output = biquad(output, sampleRate, 'allpass', frequency, 0.8);
+    }
+    output = biquad(output, sampleRate, 'peaking', 3000, 0.8, -5);
 
     // Short fixed echoes give the hollow, metallic colour without hurting clarity
     const short = Math.round(sampleRate * 0.0043);
@@ -137,12 +172,15 @@ export function applyMiiEffect(samples, sampleRate, { cutoff, robot }) {
 
     output = biquad(output, sampleRate, 'lowpass', cutoff, 0.7);
 
-    let peak = 0;
-    for (const sample of output) peak = Math.max(peak, Math.abs(sample));
-    if (peak > 0) {
-        for (let i = 0; i < output.length; i++) {
-            output[i] = Math.tanh(output[i] / peak * 1.6) / Math.tanh(1.6) * 0.85;
-        }
+    // Even loudness between voices; only the tallest peaks are gently rounded off
+    let energy = 0;
+    for (const sample of output) energy += sample * sample;
+    const gain = energy > 0 ? 0.16 / Math.sqrt(energy / output.length) : 0;
+    const knee = 0.6;
+    for (let i = 0; i < output.length; i++) {
+        const level = Math.abs(output[i] * gain);
+        const limited = level <= knee ? level : knee + (0.95 - knee) * Math.tanh((level - knee) / (0.95 - knee));
+        output[i] = Math.sign(output[i]) * limited;
     }
     return output;
 }
@@ -154,7 +192,7 @@ export async function synthesizeMii(text, settings = {}, loadWasm = loadWasmFrom
     const errors = [];
     const espeak = await ESpeakNg({
         // '--' keeps text beginning with a dash from being read as an option
-        arguments: ['-v', `${voice.language}+mii`, '-s', String(voice.wordsPerMinute), '-w', '/mii.wav', '--', text],
+        arguments: ['-v', `${voice.language}+mii`, '-s', String(voice.wordsPerMinute), '-m', '-w', '/mii.wav', '--', addBounce(text, voice.bounce)],
         instantiateWasm: (imports, done) => {
             WebAssembly.instantiate(compiled, imports).then(instance => done(instance, compiled));
             return {};
