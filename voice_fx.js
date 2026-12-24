@@ -137,12 +137,15 @@ function bounceTrack(track, amount) {
     return output;
 }
 
-/** @returns {Float32Array} a new voice at the same sample rate */
-export function applyVoiceFx(samples, sampleRate, settings = {}) {
+/**
+ * @param {number} rushed how much faster than normal the input was spoken; the result is back at normal pace
+ * @returns {Float32Array} a new voice at the same sample rate
+ */
+export function applyVoiceFx(samples, sampleRate, settings = {}, rushed = 1) {
     const fx = { ...defaultVoiceFx, ...settings };
     const pitchScale = slide(fx.pitch, 0.6, 1.8);
     const bodyScale = slide(fx.size, 1.35, 0.76); // Above 1 is a smaller body
-    const speed = slide(fx.speed, 0.65, 1.6);
+    const speed = slide(fx.speed, 0.65, 1.6) / rushed;
     const melody = clamp(fx.melody, 0, 100) / 50;
     const breath = clamp(fx.breath, 0, 100) / 100;
     const robot = clamp(fx.robot, 0, 100) / 100;

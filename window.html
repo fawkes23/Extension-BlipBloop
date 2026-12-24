@@ -202,11 +202,39 @@
                         <select id="blip_audio_origin">
                             <option value="generated">generated</option>
                             <option value="file">file</option>
+                            <option value="mii">Mii voice (talks)</option>
                         </select>
                         <small>
                             Tips: blip file are in assets/blip/ folder.
                         </small>
                     </div>
+                </div>
+                <div id="blip_mii_settings">
+                    <div class="blip-mii-mix">
+                        <select id="blip_mii_voice_a" aria-label="First voice"></select>
+                        <label>Mix <span id="blip_mii_mix_value"></span>%
+                            <input id="blip_mii_mix" type="range" min="0" max="100" step="1">
+                        </label>
+                        <select id="blip_mii_voice_b" aria-label="Second voice"></select>
+                    </div>
+                    <div id="blip_mii_presets"></div>
+                    <div id="blip_mii_sliders"></div>
+                    <textarea id="blip_mii_preview_text" class="text_pole textarea_compact" rows="2" aria-label="Preview text">Hello there! It is so nice to meet you.</textarea>
+                    <div class="blip-mii-buttons">
+                        <div id="blip_mii_preview" class="menu_button">Preview</div>
+                        <div id="blip_mii_stop" class="menu_button">Stop talking</div>
+                        <small id="blip_mii_mood"></small>
+                    </div>
+                    <label class="checkbox_label" for="blip_mii_reactions">
+                        <input type="checkbox" id="blip_mii_reactions">
+                        <small>Giggle, sigh or grumble while waiting for the next line</small>
+                    </label>
+                    <label for="blip_mii_device">Make voices with</label>
+                    <select id="blip_mii_device">
+                        <option value="wasm">Processor (about 90 MB download)</option>
+                        <option value="webgpu">Graphics card (about 330 MB download, often faster)</option>
+                    </select>
+                    <small id="blip_mii_status" role="status"></small>
                 </div>
                 <div id="blip_file_settings">
                     <div class="blip-parameter">

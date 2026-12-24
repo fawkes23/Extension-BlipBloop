@@ -89,3 +89,61 @@
     width: 100%;
     height: 2em;
 }
+
+/* Mii voice */
+.blip-mii-mix {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px;
+    align-items: center;
+}
+
+.blip-mii-mix input,
+.blip-mii-slider input {
+    width: 100%;
+}
+
+#blip_mii_presets,
+.blip-mii-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    margin: 10px 0;
+}
+
+#blip_mii_presets .menu_button,
+.blip-mii-buttons .menu_button {
+    width: auto;
+    white-space: nowrap;
+}
+
+#blip_mii_sliders {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px 20px;
+}
+
+.blip-mii-slider small {
+    display: flex;
+    justify-content: space-between;
+}
+
+/* While a character talks, their typed-out text stands in for the finished message */
+.mes.blip_talking .mes_text {
+    display: none;
+}
+
+.blip_reveal {
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.blip_reveal q {
+    color: var(--SmartThemeQuoteColor);
+}
+
+.blip_reveal em,
+.blip_reveal i {
+    color: var(--SmartThemeEmColor);
+}

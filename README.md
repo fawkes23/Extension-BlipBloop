@@ -2,6 +2,16 @@
 Add-on: animate the text of character messages with variable speed and play sound along the animation.
 Documentation: https://docs.sillytavern.app/extras/extensions/blip/#blip
 
+# Mii voices
+Characters can talk instead of beeping. The message types itself out exactly as fast as it is spoken.
+- Pick **Mii voice (talks)** as a character's *Blip sound origin*, mix two voices and shape them with the sliders.
+- `"Quoted"` text is spoken by the character or persona, `*asterisk*` text by the **Narrator**, who has their own entry in the character list. Without any quotes in a message, unmarked text is the character talking.
+- Moods come from SillyTavern's built-in classifier and nudge the voice. *Emotion strength* sets how much.
+- While the next line is being made, the character may giggle, sigh or grumble to match the mood.
+- Click a message while it is being spoken to show all of it.
+
+Voices use the Kokoro engine included with SillyTavern (about 90 MB, downloaded once from Hugging Face) and run in your browser. For the best speed use Chrome or Edge on `localhost` or https, which lets the voice engine use several processor cores.
+
 # What it does:
 - Animates the text of character messages with variable speed and plays sound along the animation.
 - Can use audio files or generate sound.

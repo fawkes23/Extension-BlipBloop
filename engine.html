@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Blip voice engine</title>
+<script type="module">
+    // Hands the page a direct line to a worker that lives in this isolated frame
+    const worker = new Worker('./mii_worker.js', { type: 'module' });
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = ({ data }) => worker.postMessage(data);
+    worker.onmessage = ({ data }) => port1.postMessage(data, data.samples ? [data.samples.buffer] : []);
+    worker.onerror = event => port1.postMessage({ fatal: event.message || 'The voice engine could not start' });
+    parent.postMessage({ blipEngine: true, isolated: crossOriginIsolated }, location.origin, [port2]);
+</script>

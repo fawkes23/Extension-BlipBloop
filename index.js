@@ -11,8 +11,14 @@ import { autoModeOptions, translate } from '../../translate/index.js';
 export { MODULE_NAME };
 
 import { pitchShiftFile } from './pitch_shift.js';
+import {
+    NARRATOR, defaultMiiVoice, defaultNarratorVoice, loadVoices, miiVoices, newReply, prepareReactions, previewVoice,
+    setStatusListener, stopTalking, talk,
+} from './mii_talk.js';
+import { defaultVoiceFx, voiceFxPresets } from './voice_fx.js';
 
-const extensionFolderPath = 'scripts/extensions/third-party/Extension-Blip';
+// Works whatever the extension's folder is called
+const extensionFolderPath = new URL('.', import.meta.url).pathname.replace(/\/$/, '');
 
 const MODULE_NAME = 'Blip';
 const DEBUG_PREFIX = '<Blip extension> ';
@@ -42,6 +48,7 @@ let is_text_to_blip = true;
 let is_continue = false;
 let last_message = null;
 let last_blip = null;
+let generation_type = '';
 
 // Global context variable
 let streamState = {
@@ -358,6 +365,11 @@ async function onCharacterChange() {
     }
 
     if (extension_settings.blip.voiceMap[character] === undefined) {
+        if (character === NARRATOR || $('#blip_audio_origin').val() === 'mii') {
+            $('#blip_audio_origin').val('mii');
+            showMiiVoice(character === NARRATOR ? defaultNarratorVoice : defaultMiiVoice);
+        }
+        showOriginSettings();
         applySetting();
         return;
     }
@@ -385,10 +397,14 @@ async function onCharacterChange() {
     $('#blip_audio_speed').val(character_settings.audioSpeed);
     $('#blip_audio_speed_value').text(character_settings.audioSpeed);
 
+    $('#blip_audio_origin').val(character_settings.audioOrigin);
+    showOriginSettings();
+
+    if (character_settings.audioOrigin == 'mii') {
+        showMiiVoice(character_settings.audioSettings);
+    }
+
     if (character_settings.audioOrigin == 'file') {
-        $('#blip_audio_origin').val('file');
-        $('#blip_file_settings').show();
-        $('#blip_generated_settings').hide();
 
         $('#blip_file_asset_select').val(character_settings.audioSettings.asset);
 
@@ -400,10 +416,6 @@ async function onCharacterChange() {
     }
 
     if (character_settings.audioOrigin == 'generated') {
-        $('#blip_audio_origin').val('generated');
-        $('#blip_file_settings').hide();
-        $('#blip_generated_settings').show();
-
         $('#blip_generated_min_frequency').val(character_settings.audioSettings.minFrequency);
         $('#blip_generated_min_frequency_value').text(character_settings.audioSettings.minFrequency);
         $('#blip_generated_max_frequency').val(character_settings.audioSettings.maxFrequency);
@@ -461,9 +473,12 @@ async function onPresetChange() {
     $('#blip_audio_max_pitch').val(preset.audioMaxPitch);
     $('#blip_audio_max_pitch_value').text(preset.audioMaxPitch);
 
+    if ($('#blip_character_select').val() === NARRATOR) {
+        toastr.warning('Beep presets do not apply to the narrator.', DEBUG_PREFIX);
+        return;
+    }
     $('#blip_audio_origin').val('generated');
-    $('#blip_file_settings').hide();
-    $('#blip_generated_settings').show();
+    showOriginSettings();
     $('#blip_audio_play_full').prop('checked', preset.audioPlayFull);
 
     $('#blip_generated_min_frequency').val(preset.generatedMinFrequency);
@@ -546,26 +561,130 @@ async function onTextSpeedChange() {
 }
 
 async function onOriginChange() {
-    const origin = $('#blip_audio_origin').val();
+    showOriginSettings();
+    if ($('#blip_audio_origin').val() == 'mii')
+        loadVoices().catch(() => { }); // The status line shows what went wrong
 
     const character = $('#blip_character_select').val();
     if (character == 'none')
         warningCharacterNotSelected();
     else
         applySetting();
-
-    if (origin == 'file') {
-        $('#blip_file_settings').show();
-        $('#blip_generated_settings').hide();
-        return;
-    }
-
-    if (origin == 'generated') {
-        $('#blip_file_settings').hide();
-        $('#blip_generated_settings').show();
-        return;
-    }
     $('#blip_preset_select').val('none');
+}
+
+function showOriginSettings() {
+    // The narrator only exists for spoken voices
+    const is_narrator = $('#blip_character_select').val() === NARRATOR;
+    if (is_narrator)
+        $('#blip_audio_origin').val('mii');
+    $('#blip_audio_origin').prop('disabled', is_narrator);
+
+    const origin = $('#blip_audio_origin').val();
+    $('#blip_file_settings').toggle(origin == 'file');
+    $('#blip_generated_settings').toggle(origin == 'generated');
+    $('#blip_mii_settings').toggle(origin == 'mii');
+}
+
+//#############################//
+//  Mii voice                  //
+//#############################//
+
+const mii_sliders = {
+    pitch: ['Pitch', 'low', 'high'],
+    size: ['Size', 'tiny', 'giant'],
+    speed: ['Speed', 'slow', 'fast'],
+    melody: ['Melody', 'flat', 'dramatic'],
+    bounce: ['Bounce', 'off', 'sing-song'],
+    warmth: ['Warmth', 'crisp', 'velvety'],
+    breath: ['Breath', 'off', 'whispery'],
+    robot: ['Robot', 'off', 'toy robot'],
+    emotion: ['Emotion strength', 'steady', 'theatrical'],
+};
+
+function showMiiVoice(voice) {
+    voice = { ...defaultMiiVoice, ...voice };
+    $('#blip_mii_voice_a').val(voice.voiceA);
+    $('#blip_mii_voice_b').val(voice.voiceB);
+    for (const slider of ['mix', ...Object.keys(mii_sliders)]) {
+        $(`#blip_mii_${slider}`).val(voice[slider]);
+        $(`#blip_mii_${slider}_value`).text(voice[slider]);
+    }
+}
+
+function readMiiVoice() {
+    const voice = { voiceA: $('#blip_mii_voice_a').val(), voiceB: $('#blip_mii_voice_b').val() };
+    for (const slider of ['mix', ...Object.keys(mii_sliders)])
+        voice[slider] = Number($(`#blip_mii_${slider}`).val());
+    return voice;
+}
+
+function onMiiVoiceChange() {
+    showMiiVoice(readMiiVoice());
+    if ($('#blip_character_select').val() == 'none')
+        warningCharacterNotSelected();
+    else
+        applySetting();
+}
+
+async function onMiiPreviewClick() {
+    const volume = extension_settings.blip.audioVolume / 100 * $('#blip_audio_volume_multiplier').val() / 100;
+    try {
+        const emotion = await previewVoice(readMiiVoice(), volume, String($('#blip_mii_preview_text').val()).trim() || 'Hello there!');
+        $('#blip_mii_mood').text(emotion ? `Mood: ${emotion.label}` : '');
+    } catch (error) {
+        toastr.error(error.message, DEBUG_PREFIX + ' could not play the voice');
+    }
+}
+
+function setupMiiVoice() {
+    for (const [id, label] of Object.entries(miiVoices))
+        $('#blip_mii_voice_a, #blip_mii_voice_b').append($('<option>').val(id).text(label));
+
+    for (const [slider, [label, low, high]] of Object.entries(mii_sliders)) {
+        $('#blip_mii_sliders').append(`
+            <label class="blip-mii-slider">
+                <span>${label} <span id="blip_mii_${slider}_value"></span></span>
+                <input id="blip_mii_${slider}" type="range" min="0" max="100" step="1">
+                <small><span>${low}</span><span>${high}</span></small>
+            </label>`);
+    }
+
+    for (const [name, preset] of Object.entries(voiceFxPresets)) {
+        $('<div class="menu_button">').text(name).appendTo('#blip_mii_presets').on('click', () => {
+            showMiiVoice({ ...readMiiVoice(), ...defaultVoiceFx, ...preset });
+            onMiiVoiceChange();
+            onMiiPreviewClick();
+        });
+    }
+
+    showMiiVoice(defaultMiiVoice);
+    $('#blip_mii_settings').on('input', 'input[type="range"]', event => {
+        $(`#${event.target.id}_value`).text(event.target.value);
+    });
+    $('#blip_mii_settings').on('change', 'input[type="range"], .blip-mii-mix select', onMiiVoiceChange);
+    $('#blip_mii_preview').on('click', onMiiPreviewClick);
+    $('#blip_mii_stop').on('click', () => stopTalking());
+    $('#blip_mii_device').val(extension_settings.blip.miiDevice ?? 'wasm').on('change', function () {
+        extension_settings.blip.miiDevice = String($(this).val());
+        saveSettingsDebounced();
+        loadVoices({ restart: true }).catch(() => { });
+    });
+    $('#blip_mii_reactions').prop('checked', extension_settings.blip.miiReactions ?? true).on('change', function () {
+        extension_settings.blip.miiReactions = $(this).is(':checked');
+        saveSettingsDebounced();
+    });
+    setStatusListener(text => $('#blip_mii_status').text(text));
+
+    // Get the voices ready in advance for people who use them
+    if (extension_settings.blip.enabled && Object.values(extension_settings.blip.voiceMap).some(x => x.audioOrigin == 'mii'))
+        loadVoices().then(() => prepareReactions(getContext().name2)).catch(() => { });
+}
+
+/** Does this speaker talk with a Mii voice instead of blips? */
+function hasMiiVoice(name) {
+    const voice_map = extension_settings.blip.voiceMap;
+    return (voice_map[name] ?? voice_map['default'])?.audioOrigin == 'mii';
 }
 
 async function onAssetRefreshClick() {
@@ -746,6 +865,10 @@ async function applySetting() {
         };
     }
 
+    if (audio_origin == 'mii') {
+        extension_settings.blip.voiceMap[character]['audioSettings'] = readMiiVoice();
+    }
+
     if (audio_origin == 'generated') {
         const audio_min_frequency = $('#blip_generated_min_frequency').val();
         const audio_max_frequency = $('#blip_generated_max_frequency').val();
@@ -802,6 +925,10 @@ function updateVoiceMapText() {
                 + '),\n';
         }
 
+        if (voice_settings['audioOrigin'] == 'mii') {
+            voiceMapText += Object.values(voice_settings['audioSettings']).join(',') + '),\n';
+        }
+
         if (voice_settings['audioOrigin'] == 'generated') {
             voiceMapText += voice_settings['audioSettings']['minFrequency'] + ',';
             voiceMapText += voice_settings['audioSettings']['maxFrequency']
@@ -826,6 +953,12 @@ async function hijackMessage(chat_id, is_user = false) {
         showLastMessage();
         return;
     }
+
+    if (is_user)
+        stopTalking({ skip: false }); // Talking over a character cuts them off
+
+    if (hasMiiVoice(getContext().chat[chat_id]?.name))
+        return;
 
     if (isStreamingEnabled()) {
         console.debug(DEBUG_PREFIX, 'Streaming is enabled, skipping message processing');
@@ -860,9 +993,16 @@ async function hijackMessage(chat_id, is_user = false) {
     //getContext().chat[chat_id].mes = ""; // DBG legacy: start message empty
 }
 
-async function processMessage(chat_id, is_user = false) {
+async function processMessage(chat_id, is_user = false, type = '') {
     if (!extension_settings.blip.enabled) {
         showLastMessage();
+        return;
+    }
+
+    const mii_message = getContext().chat[chat_id];
+    if (mii_message && hasMiiVoice(mii_message.name)) {
+        if (!mii_message.is_system && type !== 'first_message' && (!is_user || extension_settings.blip.enableUser))
+            talk(chat_id, mii_message.name, is_user, mii_message.mes, true);
         return;
     }
 
@@ -1128,6 +1268,13 @@ async function playOnStream(token) {
     const lastMessage = context.chat[context.chat.length - 1];
     if (!lastMessage) return;
 
+    if (hasMiiVoice(lastMessage.name)) {
+        // Impersonation and background replies don't belong to the last message
+        if (!lastMessage.is_user && !['quiet', 'impersonate'].includes(generation_type))
+            talk(context.chat.length - 1, lastMessage.name, false, token, false);
+        return;
+    }
+
     // 2.) Reset cursor's state after a new message
     const currentMessageId = `${context.chat.length - 1}_${lastMessage.swipe_id || 0}`;
     if (streamState.messageId !== currentMessageId) {
@@ -1373,6 +1520,7 @@ function updateCharactersList() {
 
         // Special default blip
         $('#blip_character_select').append(new Option('default', 'default'));
+        $('#blip_character_select').append(new Option('Narrator (*asterisk* text)', NARRATOR));
 
         for (const charName of characters_list) {
             $('#blip_character_select').append(new Option(charName, charName));
@@ -1472,7 +1620,8 @@ jQuery(async () => {
 
     $('#blip_file_asset_refresh_button').on('click', onAssetRefreshClick);
 
-    $('#blip_file_settings').hide();
+    setupMiiVoice();
+    showOriginSettings();
     $('#blip_generated_min_frequency').on('input', onGeneratedMinFrequencyChange);
     $('#blip_generated_max_frequency').on('input', onGeneratedMaxFrequencyChange);
 
@@ -1493,11 +1642,11 @@ jQuery(async () => {
     });
     /*/
 
-    $('#mes_stop').on('click', function () { abort_animation = true; is_continue = false; });
+    $('#mes_stop').on('click', function () { abort_animation = true; is_continue = false; stopTalking(); });
     $('#option_continue').on('click', function () { is_continue = true; last_message = getContext().chat[getContext().chat.length - 1].mes; });
 
     eventSource.on(event_types.MESSAGE_RECEIVED, (chat_id) => hijackMessage(chat_id));
-    eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, (chat_id) => processMessage(chat_id));
+    eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, (chat_id, type) => processMessage(chat_id, false, type));
     eventSource.on(event_types.MESSAGE_SENT, (chat_id) => hijackMessage(chat_id, true));
     eventSource.on(event_types.USER_MESSAGE_RENDERED, (chat_id) => processMessage(chat_id, true)); // {user_message_to_render = chat_id;});
 
@@ -1511,19 +1660,33 @@ jQuery(async () => {
     };
 
     // GENERATION events
+    eventSource.on(event_types.GENERATION_STARTED, (type, _options, dry_run) => {
+        if (dry_run) return;
+        generation_type = type;
+        const chat = getContext().chat;
+        newReply(type, chat.length - 1, chat[chat.length - 1]?.mes ?? '');
+    });
     eventSource.on(event_types.GENERATION_STARTED, () => resetStreamState('GENERATION_STARTED'));
     eventSource.on(event_types.GENERATION_ENDED, () => resetStreamState('GENERATION_ENDED'));
     eventSource.on(event_types.GENERATION_STOPPED, () => resetStreamState('GENERATION_STOPPED'));
 
     eventSource.on(event_types.CHAT_CHANGED, () => {
         resetStreamState('CHAT_CHANGED');
+        stopTalking({ skip: false });
+        prepareReactions(getContext().name2);
         updateCharactersList();
         showLastMessage();
     });
-    eventSource.on(event_types.MESSAGE_SWIPED, () => resetStreamState('MESSAGE_SWIPED'));
+    eventSource.on(event_types.MESSAGE_SWIPED, () => {
+        resetStreamState('MESSAGE_SWIPED');
+        stopTalking({ skip: false });
+    });
 
     eventSource.on(event_types.GROUP_UPDATED, updateCharactersList);
-    eventSource.on(event_types.MESSAGE_DELETED, showLastMessage);
+    eventSource.on(event_types.MESSAGE_DELETED, () => {
+        stopTalking({ skip: false });
+        showLastMessage();
+    });
     eventSource.on(streamEventName, playOnStream);
 
     const wrapper = new ModuleWorkerWrapper(moduleWorker);
